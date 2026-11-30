@@ -1,18 +1,22 @@
 name: decompile
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   decompile:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - name: Get apktool
-        run: |
-          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar -O apktool.jar
+        run: wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar -O apktool.jar
       - name: Decompile
         run: java -jar apktool.jar d -f original/MtkLauncher3QuickStep.apk -o dec
-      - name: Pack
-        run: tar czf dec.tgz dec
-      - uses: actions/upload-artifact@v4
-        with: { name: dec, path: dec.tgz }
+      - name: Publish
+        run: |
+          tar czf dec.tgz dec
+          gh release view decompiled >/dev/null 2>&1 || gh release create decompiled --prerelease --title decompiled --notes "Decompiled stock launcher"
+          gh release upload decompiled dec.tgz --clobber
