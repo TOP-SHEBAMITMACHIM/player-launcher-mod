@@ -59,19 +59,20 @@ public class CalculatorActivity extends Activity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setGravity(Gravity.BOTTOM);
-        screen.setPadding(dp(8), 0, dp(8), dp(8));
+        screen.setPadding(dp(8), 0, dp(8), 0);
 
         mHistory = line(0xFF8E8E93, 18);
         screen.addView(mHistory, new LinearLayout.LayoutParams(-1, -2));
 
         mDisplay = line(Color.WHITE, 64);
         mDisplay.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        mDisplay.setAutoSizeTextTypeUniformWithConfiguration(28, 64, 2, TypedValue.COMPLEX_UNIT_SP);
-        screen.addView(mDisplay, new LinearLayout.LayoutParams(-1, dp(84)));
+        mDisplay.setAutoSizeTextTypeUniformWithConfiguration(24, 56, 2, TypedValue.COMPLEX_UNIT_SP);
+        screen.addView(mDisplay, new LinearLayout.LayoutParams(-1, dp(70)));
 
-        mResult = line(0xFF8E8E93, 26);
+        mResult = line(0xFF8E8E93, 24);
+        mResult.setIncludeFontPadding(true);
         screen.addView(mResult, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(screen, new LinearLayout.LayoutParams(-1, 0, 2f));
+        root.addView(screen, new LinearLayout.LayoutParams(-1, 0, 2.4f));
 
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
