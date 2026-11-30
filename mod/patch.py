@@ -24,6 +24,11 @@ patch(S5 + "AppFilter.smali",
       "    return v0\n"
       "    :hc_show\n")
 
+# 1b. On launcher start: place the calculator icon on the home screen once.
+patch(S5 + "AppFilter.smali",
+      "    iput-object v0, p0, Lcom/android/launcher3/AppFilter;->mFilteredComponents:Ljava/util/Set;\n",
+      "\n    invoke-static {p1}, Lcom/hidecalc/HiddenApps;->onLauncherStart(Landroid/content/Context;)V\n")
+
 # 2. Home screen / folders / dock: skip items of hidden packages while loading (not deleted from DB).
 patch(S5 + "model/LoaderCursor.smali",
       '    .param p3, "logger"    # Lcom/android/launcher3/model/LoaderMemoryLogger;\n',

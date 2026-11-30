@@ -100,6 +100,38 @@ public final class HiddenApps {
         if (p != null) p.edit().putString(KEY_CODE, code).commit();
     }
 
+    private static final String KEY_ICON_ADDED = "calc_icon_added_v1";
+    private static boolean sStartHandled;
+
+    /**
+     * Patched into AppFilter's constructor (runs when the launcher process starts).
+     * This launcher keeps every app on the home-screen pages, and new activities inside an
+     * updated package are never placed there, so put the calculator icon on the home screen once.
+     */
+    public static void onLauncherStart(Context c) {
+        try {
+            init(c);
+            if (sStartHandled) return;
+            sStartHandled = true;
+            SharedPreferences p = prefs();
+            if (p == null || p.getBoolean(KEY_ICON_ADDED, false)) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    Context ctx = ctx();
+                    Class<?> q = Class.forName("com.android.launcher3.model.ItemInstallQueue");
+                    Object holder = q.getField("INSTANCE").get(null);
+                    Object queue = holder.getClass().getMethod("get", Context.class).invoke(holder, ctx);
+                    q.getMethod("queueItem", String.class, android.os.UserHandle.class)
+                            .invoke(queue, ctx.getPackageName(), android.os.Process.myUserHandle());
+                    p.edit().putBoolean(KEY_ICON_ADDED, true).apply();
+                } catch (Throwable t) {
+                    android.util.Log.w("hidecalc", "could not add calculator icon", t);
+                }
+            }, 4000);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** LauncherAppState.getInstance(ctx).getModel().forceReload(), via reflection. */
     static void reloadLauncher() {
         try {

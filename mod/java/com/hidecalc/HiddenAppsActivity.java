@@ -16,6 +16,8 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.ListView;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -154,15 +156,45 @@ public class HiddenAppsActivity extends Activity {
         final Collator col = Collator.getInstance();
         apps.sort((x, y) -> col.compare(x.label.toString(), y.label.toString()));
         final Set<String> hidden = HiddenApps.getHidden();
-        CharSequence[] labels = new CharSequence[apps.size()];
         final boolean[] checked = new boolean[apps.size()];
-        for (int i = 0; i < apps.size(); i++) {
-            labels[i] = apps.get(i).label;
-            checked[i] = hidden.contains(apps.get(i).pkg);
-        }
+        for (int i = 0; i < apps.size(); i++) checked[i] = hidden.contains(apps.get(i).pkg);
+
+        ListView list = new ListView(this);
+        list.setAdapter(new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int i) { return apps.get(i); }
+            public long getItemId(int i) { return i; }
+            public View getView(int i, View cv, ViewGroup parent) {
+                LinearLayout row = new LinearLayout(HiddenAppsActivity.this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                row.setPadding(dp(16), dp(8), dp(16), dp(8));
+                ImageView iv = new ImageView(HiddenAppsActivity.this);
+                iv.setImageDrawable(apps.get(i).icon);
+                row.addView(iv, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                TextView tv = new TextView(HiddenAppsActivity.this);
+                tv.setText(apps.get(i).label);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                tv.setPadding(dp(12), 0, dp(12), 0);
+                tv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+                row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+                CheckBox cb = new CheckBox(HiddenAppsActivity.this);
+                cb.setChecked(checked[i]);
+                cb.setClickable(false);
+                cb.setFocusable(false);
+                row.addView(cb);
+                return row;
+            }
+        });
+        list.setOnItemClickListener((p, v, i, id) -> {
+            checked[i] = !checked[i];
+            ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+        });
+
         new AlertDialog.Builder(this)
                 .setTitle("סמן אפליקציות להסתרה")
-                .setMultiChoiceItems(labels, checked, (d, w, isChecked) -> checked[w] = isChecked)
+                .setView(list)
                 .setPositiveButton("שמור", (d, w) -> {
                     for (int i = 0; i < apps.size(); i++) {
                         if (checked[i]) hidden.add(apps.get(i).pkg);
