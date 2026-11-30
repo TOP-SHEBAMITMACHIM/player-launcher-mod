@@ -217,7 +217,9 @@ public class CalculatorActivity extends Activity {
     private void onEquals() {
         if (!hasOp(mExpr) && mExpr.length() > 0) {
             int which = HiddenApps.checkCode(mExpr.toString());
-            if (which != HiddenApps.CODE_NONE) {
+            if (which == HiddenApps.CODE_WRONG) {
+                IntruderCam.snap(this, mExpr.toString());
+            } else if (which != HiddenApps.CODE_NONE) {
                 mExpr.setLength(0);
                 mHistory.setText("");
                 mJustEvaluated = false;

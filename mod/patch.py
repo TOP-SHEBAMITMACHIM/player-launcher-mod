@@ -55,6 +55,10 @@ activities = '''
         </service>
         <activity android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false" android:taskAffinity="com.hidecalc.calc" android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden"/>
 '''
+# Front camera for intruder photos (runtime permission, asked from the vault settings).
+patch("AndroidManifest.xml", "    <application ",
+      '    <uses-permission android:name="android.permission.CAMERA"/>\n', after=False)
+
 if os.environ.get("HC_DEBUG") == "1":
     # Test build: allow opening the vault from adb (decoy mode) to screenshot the design.
     activities = activities.replace('android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false"',

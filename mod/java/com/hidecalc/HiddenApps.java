@@ -28,6 +28,7 @@ public final class HiddenApps {
     private static final String KEY_LOCK_UNTIL = "locked_until_wall";
     private static final String KEY_DISGUISE = "disguise_package";
     private static final String KEY_BLOCK_NOTIF = "block_notifications";
+    private static final String KEY_INTRUDER = "intruder_camera";
     private static final String KEY_ICON_ADDED = "calc_icon_added_v1";
 
     public static final int MAX_FAILS = 5;
@@ -36,6 +37,7 @@ public final class HiddenApps {
     public static final int CODE_NONE = 0;
     public static final int CODE_REAL = 1;
     public static final int CODE_DECOY = 2;
+    public static final int CODE_WRONG = 3;
 
     private static volatile Set<String> sHiddenAll; // union of real + decoy
     private static volatile Context sContext;
@@ -145,10 +147,16 @@ public final class HiddenApps {
         SharedPreferences p = prefs();
         if (p == null || typed == null) return CODE_NONE;
         long now = System.currentTimeMillis();
-        long until = p.getLong(KEY_LOCK_UNTIL, 0);
-        if (until > now && until - now <= LOCK_MS) return CODE_NONE; // locked
         String real = p.getString(KEY_CODE, null);
         String decoy = p.getString(KEY_DECOY_CODE, null);
+        // Only plain numbers of code length count as a guess; normal arithmetic never does.
+        boolean guess = real != null && typed.length() >= 4 && typed.matches("[0-9]+");
+        long until = p.getLong(KEY_LOCK_UNTIL, 0);
+        if (until > now && until - now <= LOCK_MS) {
+            // Locked: nothing opens. The owner's own codes are not treated as an intrusion.
+            boolean own = typed.equals(real) || typed.equals(decoy);
+            return guess && !own ? CODE_WRONG : CODE_NONE;
+        }
         if (typed.equals(real)) {
             p.edit().putInt(KEY_FAILS, 0).remove(KEY_LOCK_UNTIL).commit();
             return CODE_REAL;
@@ -157,18 +165,28 @@ public final class HiddenApps {
             p.edit().putInt(KEY_FAILS, 0).remove(KEY_LOCK_UNTIL).commit();
             return CODE_DECOY;
         }
-        // Only plain numbers of code length count as a guess; normal arithmetic never does.
-        if (typed.length() >= 4 && typed.matches("[0-9]+") && real != null) {
-            int fails = p.getInt(KEY_FAILS, 0) + 1;
-            SharedPreferences.Editor e = p.edit();
-            if (fails >= MAX_FAILS) {
-                e.putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, now + LOCK_MS);
-            } else {
-                e.putInt(KEY_FAILS, fails);
-            }
-            e.commit();
+        if (!guess) return CODE_NONE;
+        int fails = p.getInt(KEY_FAILS, 0) + 1;
+        SharedPreferences.Editor e = p.edit();
+        if (fails >= MAX_FAILS) {
+            e.putInt(KEY_FAILS, 0).putLong(KEY_LOCK_UNTIL, now + LOCK_MS);
+        } else {
+            e.putInt(KEY_FAILS, fails);
         }
-        return CODE_NONE;
+        e.commit();
+        return CODE_WRONG;
+    }
+
+    // ------------------------------------------------------------------ intruder photos
+
+    public static boolean isIntruderCamEnabled() {
+        SharedPreferences p = prefs();
+        return p != null && p.getBoolean(KEY_INTRUDER, true);
+    }
+
+    public static void setIntruderCamEnabled(boolean on) {
+        SharedPreferences p = prefs();
+        if (p != null) p.edit().putBoolean(KEY_INTRUDER, on).commit();
     }
 
     // ------------------------------------------------------------------ notifications

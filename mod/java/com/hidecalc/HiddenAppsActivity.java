@@ -356,15 +356,7 @@ public class HiddenAppsActivity extends Activity {
             if (!mDecoy) {
                 content.addView(Ui.sectionTitle(this, "פרטיות"));
                 LinearLayout privacy = Ui.card(this);
-                final Switch sw = new Switch(this);
-                sw.setChecked(HiddenApps.isNotifBlockEnabled());
-                sw.setClickable(false);
-                ColorStateList thumb = new ColorStateList(
-                        new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.ACCENT, 0xFFB8BCC4});
-                ColorStateList track = new ColorStateList(
-                        new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x80FF9F0A, 0xFF3A3F48});
-                sw.setThumbTintList(thumb);
-                sw.setTrackTintList(track);
+                final Switch sw = makeSwitch(HiddenApps.isNotifBlockEnabled());
                 privacy.addView(Ui.row(this, "חסימת התראות", "התראות של אפליקציות מוסתרות לא יופיעו",
                         Ui.TEXT, sw, v -> {
                             boolean on = !sw.isChecked();
@@ -372,6 +364,30 @@ public class HiddenAppsActivity extends Activity {
                             HiddenApps.setNotifBlockEnabled(on);
                         }));
                 content.addView(privacy, Ui.cardParams(this));
+
+                content.addView(Ui.sectionTitle(this, "צילום פורצים"));
+                LinearLayout cam = Ui.card(this);
+                final boolean camOn = HiddenApps.isIntruderCamEnabled() && IntruderCam.hasPermission(this);
+                final Switch camSw = makeSwitch(camOn);
+                cam.addView(Ui.row(this, "צילום בקוד שגוי",
+                        "המצלמה הקדמית מצלמת בשקט מי שמקליד קוד שגוי במחשבון",
+                        Ui.TEXT, camSw, v -> {
+                            if (camOn) {
+                                HiddenApps.setIntruderCamEnabled(false);
+                                build[0].run();
+                            } else if (IntruderCam.hasPermission(this)) {
+                                HiddenApps.setIntruderCamEnabled(true);
+                                build[0].run();
+                            } else {
+                                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA);
+                            }
+                        }));
+                final List<java.io.File> shots = IntruderCam.photos(this);
+                Ui.addDivider(this, cam);
+                cam.addView(Ui.row(this, "תמונות שצולמו",
+                        shots.isEmpty() ? "אין תמונות" : shots.size() == 1 ? "תמונה אחת" : shots.size() + " תמונות",
+                        Ui.TEXT, Ui.chevron(this), v -> showIntruders(build[0])));
+                content.addView(cam, Ui.cardParams(this));
 
                 content.addView(Ui.sectionTitle(this, "אבטחה"));
                 LinearLayout sec = Ui.card(this);
@@ -386,10 +402,145 @@ public class HiddenAppsActivity extends Activity {
                 content.addView(sec, Ui.cardParams(this));
             }
         };
+        mRebuildSettings = build[0];
         build[0].run();
 
         dlg[0] = Ui.page(this, page);
         dlg[0].show();
+    }
+
+    private static final int REQ_CAMERA = 41;
+    private Runnable mRebuildSettings;
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != REQ_CAMERA) return;
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        HiddenApps.setIntruderCamEnabled(ok);
+        if (!ok) Toast.makeText(this, "בלי הרשאת מצלמה אי אפשר לצלם", Toast.LENGTH_SHORT).show();
+        if (mRebuildSettings != null) mRebuildSettings.run();
+    }
+
+    private Switch makeSwitch(boolean on) {
+        Switch sw = new Switch(this);
+        sw.setChecked(on);
+        sw.setClickable(false);
+        sw.setThumbTintList(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.ACCENT, 0xFFB8BCC4}));
+        sw.setTrackTintList(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x80FF9F0A, 0xFF3A3F48}));
+        return sw;
+    }
+
+    // ------------------------------------------------------------------ intruder photos
+
+    private void showIntruders(final Runnable onChange) {
+        final Dialog[] dlg = new Dialog[1];
+        final List<java.io.File> shots = IntruderCam.photos(this);
+        LinearLayout page = Ui.vbox(this);
+        LinearLayout head = Ui.header(this, "צילומי פורצים",
+                shots.isEmpty() ? "אין תמונות" : shots.size() + " תמונות · החדשות למעלה", v -> dlg[0].dismiss());
+        if (!shots.isEmpty()) {
+            head.addView(Ui.chipButton(this, "מחק הכל", v -> {
+                for (java.io.File f : shots) f.delete();
+                Toast.makeText(this, "כל התמונות נמחקו", Toast.LENGTH_SHORT).show();
+                dlg[0].dismiss();
+                onChange.run();
+            }));
+        }
+        page.addView(head);
+
+        if (shots.isEmpty()) {
+            TextView t = Ui.text(this, "עדיין אף אחד לא הקליד קוד שגוי.\nכשזה יקרה, התמונה תופיע כאן.", 15, Ui.TEXT_2, false);
+            t.setGravity(Gravity.CENTER);
+            page.addView(t, new LinearLayout.LayoutParams(-1, 0, 1f));
+        } else {
+            GridView grid = new GridView(this);
+            grid.setNumColumns(2);
+            grid.setHorizontalSpacing(dp(10));
+            grid.setVerticalSpacing(dp(10));
+            grid.setPadding(dp(14), dp(4), dp(14), dp(14));
+            grid.setClipToPadding(false);
+            grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+            grid.setAdapter(new BaseAdapter() {
+                public int getCount() { return shots.size(); }
+                public Object getItem(int i) { return shots.get(i); }
+                public long getItemId(int i) { return i; }
+                public View getView(int i, View cv, ViewGroup parent) {
+                    java.io.File f = shots.get(i);
+                    LinearLayout card = Ui.card(HiddenAppsActivity.this);
+                    android.widget.ImageView iv = new android.widget.ImageView(HiddenAppsActivity.this);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                    iv.setImageBitmap(decode(f, 360));
+                    card.addView(iv, new LinearLayout.LayoutParams(-1, dp(170)));
+                    TextView cap = Ui.text(HiddenAppsActivity.this, when(f), 12, Ui.TEXT_2, false);
+                    cap.setPadding(dp(10), dp(6), dp(10), dp(8));
+                    card.addView(cap);
+                    return card;
+                }
+            });
+            grid.setOnItemClickListener((p, v, i, id) -> showPhoto(shots.get(i), () -> {
+                dlg[0].dismiss();
+                onChange.run();
+                showIntruders(onChange);
+            }));
+            page.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+        dlg[0] = Ui.page(this, page);
+        dlg[0].show();
+    }
+
+    private void showPhoto(final java.io.File f, final Runnable onDeleted) {
+        final Dialog[] dlg = new Dialog[1];
+        LinearLayout page = Ui.vbox(this);
+        page.addView(Ui.header(this, when(f), typedOf(f), v -> dlg[0].dismiss()));
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setImageBitmap(decode(f, 1400));
+        page.addView(iv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView del = Ui.text(this, "מחיקת התמונה", 16, Ui.DANGER, true);
+        del.setGravity(Gravity.CENTER);
+        del.setPadding(0, dp(14), 0, dp(14));
+        del.setBackground(Ui.press(Ui.rounded(Ui.SURFACE, dp(28)), dp(28)));
+        del.setOnClickListener(v -> {
+            f.delete();
+            dlg[0].dismiss();
+            onDeleted.run();
+        });
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
+        dl.setMargins(dp(16), dp(8), dp(16), dp(16));
+        page.addView(del, dl);
+        dlg[0] = Ui.page(this, page);
+        dlg[0].show();
+    }
+
+    /** "30.11.2026 · 09:41" from yyyyMMdd_HHmmss_code.jpg */
+    private static String when(java.io.File f) {
+        String n = f.getName();
+        try {
+            return n.substring(6, 8) + "." + n.substring(4, 6) + "." + n.substring(0, 4)
+                    + " · " + n.substring(9, 11) + ":" + n.substring(11, 13);
+        } catch (RuntimeException e) {
+            return n;
+        }
+    }
+
+    private static String typedOf(java.io.File f) {
+        String n = f.getName().replace(".jpg", "");
+        int i = n.lastIndexOf('_');
+        String code = i >= 0 ? n.substring(i + 1) : "";
+        return code.isEmpty() ? null : "הקוד שהוקלד: " + code;
+    }
+
+    private static android.graphics.Bitmap decode(java.io.File f, int maxSide) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = sample;
+        return android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
     }
 
     // ------------------------------------------------------------------ helpers
