@@ -1,3 +1,5 @@
 dec/
 *.tgz
 out/
+/screenshots/
+/*.zip
