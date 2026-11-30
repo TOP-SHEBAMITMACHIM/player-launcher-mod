@@ -1,0 +1,73 @@
+name: build
+on:
+  push:
+    branches: [main]
+    paths: ['mod/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BT: 34.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Android SDK pieces
+        run: |
+          SDKM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | $SDKM --licenses >/dev/null || true
+          $SDKM "platforms;android-33" "build-tools;$BT" >/dev/null
+          echo "BTDIR=$ANDROID_HOME/build-tools/$BT" >> $GITHUB_ENV
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-33/android.jar" >> $GITHUB_ENV
+
+      - name: apktool + device framework
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar -O apktool.jar
+          java -jar apktool.jar if original/framework-res.apk
+
+      - name: AOSP testkey (the key this firmware signs the launcher with)
+        run: |
+          base=https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security
+          curl -sfL "$base/testkey.pk8?format=TEXT" | base64 -d > testkey.pk8
+          curl -sfL "$base/testkey.x509.pem?format=TEXT" | base64 -d > testkey.x509.pem
+          fp=$(openssl x509 -in testkey.x509.pem -noout -fingerprint -sha256 | cut -d= -f2)
+          echo "testkey: $fp"
+          test "$fp" = "A4:0D:A8:0A:59:D1:70:CA:A9:50:CF:15:C1:8C:45:4D:47:A3:9B:26:98:9D:8B:64:0E:CD:74:5B:A7:1B:F5:DC"
+
+      - name: Decompile
+        run: java -jar apktool.jar d -f original/MtkLauncher3QuickStep.apk -o dec
+
+      - name: Patch
+        run: python3 mod/patch.py dec mod
+
+      - name: Compile mod code to dex
+        run: |
+          mkdir -p cls dexout
+          javac --release 11 -encoding UTF-8 -classpath "$ANDROID_JAR" -d cls $(find mod/java -name '*.java')
+          $BTDIR/d8 --min-api 33 --lib "$ANDROID_JAR" --output dexout $(find cls -name '*.class')
+          ls -la dexout
+
+      - name: Rebuild APK
+        run: |
+          java -jar apktool.jar b dec -o unsigned.apk
+          n=$(unzip -l unsigned.apk | grep -cE ' classes[0-9]*\.dex$')
+          echo "existing dex files: $n"
+          cp dexout/classes.dex "classes$((n+1)).dex"
+          zip -q unsigned.apk "classes$((n+1)).dex"
+          unzip -l unsigned.apk | grep -E '\.dex$|AndroidManifest|resources.arsc'
+
+      - name: Align + sign
+        run: |
+          $BTDIR/zipalign -p -f 4 unsigned.apk aligned.apk
+          $BTDIR/apksigner sign --key testkey.pk8 --cert testkey.x509.pem --out MtkLauncher3QuickStep-hidecalc.apk aligned.apk
+          $BTDIR/apksigner verify --print-certs MtkLauncher3QuickStep-hidecalc.apk | head -5
+
+      - name: Publish to release "build"
+        run: |
+          gh release view build >/dev/null 2>&1 || gh release create build --prerelease --title "Latest build" --notes "Patched launcher with calculator-locked hidden apps"
+          gh release upload build MtkLauncher3QuickStep-hidecalc.apk --clobber
