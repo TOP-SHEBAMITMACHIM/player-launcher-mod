@@ -55,6 +55,13 @@ activities = '''
         </service>
         <activity android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false" android:taskAffinity="com.hidecalc.calc" android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden"/>
 '''
+if os.environ.get("HC_DEBUG") == "1":
+    # Test build: allow opening the vault from adb (decoy mode) to screenshot the design.
+    activities = activities.replace('android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false"',
+                                    'android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="true"')
+    bf = os.path.join(mod, "java", "com", "hidecalc", "BuildFlags.java")
+    open(bf, "w", encoding="utf-8").write(open(bf, encoding="utf-8").read().replace("DEBUG = false", "DEBUG = true"))
+    print("DEBUG build")
 patch("AndroidManifest.xml", "</application>", activities, after=False)
 
 # 4. Icon resources.

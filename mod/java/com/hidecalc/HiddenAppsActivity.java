@@ -62,7 +62,7 @@ public class HiddenAppsActivity extends Activity {
         HiddenApps.init(this);
         mDecoy = getIntent().getBooleanExtra(EXTRA_DECOY, false);
         // Keep the hidden list out of screenshots and the recents thumbnail.
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        Ui.secure(getWindow());
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
 

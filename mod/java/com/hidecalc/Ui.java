@@ -33,6 +33,22 @@ final class Ui {
 
     private Ui() {}
 
+    /** Test builds only: lets screenshots be taken to check the design (setprop debug.hidecalc.preview 1). */
+    static final boolean PREVIEW = BuildFlags.DEBUG && "1".equals(sysprop("debug.hidecalc.preview"));
+
+    private static String sysprop(String key) {
+        try {
+            return (String) Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class).invoke(null, key);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static void secure(Window w) {
+        if (w != null && !PREVIEW) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -213,7 +229,7 @@ final class Ui {
             w.setBackgroundDrawable(new ColorDrawable(BG));
             w.setStatusBarColor(BG);
             w.setNavigationBarColor(BG);
-            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            secure(w);
             w.setWindowAnimations(android.R.style.Animation_Activity);
         }
         return d;
@@ -267,7 +283,7 @@ final class Ui {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            secure(w);
         }
         d.show();
         return d;
