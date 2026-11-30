@@ -114,6 +114,12 @@ public class HiddenAppsActivity extends Activity {
         root.addView(add, al);
 
         setContentView(root);
+        if (BuildFlags.DEBUG && getIntent().getBooleanExtra("preview_settings", false)) {
+            // Test builds only: show the full settings page without listing any hidden apps.
+            mDecoy = false;
+            showSettings();
+            return;
+        }
         reload();
     }
 
