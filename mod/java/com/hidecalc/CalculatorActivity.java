@@ -229,7 +229,7 @@ public class CalculatorActivity extends Activity {
     static void showSetCodeDialog(final Activity a, final Runnable onDone) {
         final EditText first = new EditText(a);
         first.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        first.setHint("קוד חדש (לפחות 4 ספרות)");
+        first.setHint("קוד חדש (4+ ספרות)");
         final EditText second = new EditText(a);
         second.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         second.setHint("הקלד שוב את הקוד");
