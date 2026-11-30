@@ -60,7 +60,8 @@ if os.environ.get("HC_DEBUG") == "1":
     activities = activities.replace('android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false"',
                                     'android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="true"')
     bf = os.path.join(mod, "java", "com", "hidecalc", "BuildFlags.java")
-    open(bf, "w", encoding="utf-8").write(open(bf, encoding="utf-8").read().replace("DEBUG = false", "DEBUG = true"))
+    src_bf = open(bf, encoding="utf-8").read().replace("DEBUG = false", "DEBUG = true")
+    open(bf, "w", encoding="utf-8").write(src_bf)
     print("DEBUG build")
 patch("AndroidManifest.xml", "</application>", activities, after=False)
 
