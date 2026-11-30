@@ -19,7 +19,7 @@ final class PinDialog {
     private final Activity mA;
     private final boolean mDecoy;
     private final Runnable mOnDone;
-    private final Dialog mDialog;
+    private Dialog mDialog;
     private final TextView mTitle;
     private final TextView mHint;
     private final LinearLayout mDots;
