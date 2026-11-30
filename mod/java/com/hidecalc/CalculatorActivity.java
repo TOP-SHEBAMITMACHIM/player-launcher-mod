@@ -5,11 +5,14 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -20,16 +23,23 @@ import android.widget.Toast;
 
 /** A working calculator. Typing the secret code and pressing "=" opens the hidden-apps screen. */
 public class CalculatorActivity extends Activity {
+    private TextView mHistory;
     private TextView mDisplay;
     private TextView mResult;
     private final StringBuilder mExpr = new StringBuilder();
+    private boolean mJustEvaluated;
+
+    private static final int MAX_LEN = 40;
+    private static final int C_DIGIT = 0xFF333333;
+    private static final int C_FN = 0xFFA5A5A5;
+    private static final int C_OP = 0xFFFF9F0A;
 
     private static final String[][] KEYS = {
-            {"C", "⌫", "%", "÷"},
+            {"AC", "⌫", "%", "÷"},
             {"7", "8", "9", "×"},
             {"4", "5", "6", "−"},
             {"1", "2", "3", "+"},
-            {"00", "0", ".", "="},
+            {"±", "0", ".", "="},
     };
 
     @Override
@@ -42,45 +52,57 @@ public class CalculatorActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
-        int pad = dp(12);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        int pad = dp(14);
         root.setPadding(pad, pad, pad, pad);
 
-        mDisplay = new TextView(this);
-        mDisplay.setTextColor(Color.WHITE);
-        mDisplay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
-        mDisplay.setGravity(Gravity.END | Gravity.BOTTOM);
-        mDisplay.setSingleLine(true);
-        mDisplay.setTextDirection(View.TEXT_DIRECTION_LTR);
-        mDisplay.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        root.addView(mDisplay, new LinearLayout.LayoutParams(-1, 0, 2f));
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setGravity(Gravity.BOTTOM);
+        screen.setPadding(dp(8), 0, dp(8), dp(8));
 
-        mResult = new TextView(this);
-        mResult.setTextColor(0xFF9E9E9E);
-        mResult.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        mResult.setGravity(Gravity.END);
-        mResult.setSingleLine(true);
-        mResult.setTextDirection(View.TEXT_DIRECTION_LTR);
-        root.addView(mResult, new LinearLayout.LayoutParams(-1, -2));
+        mHistory = line(0xFF8E8E93, 18);
+        screen.addView(mHistory, new LinearLayout.LayoutParams(-1, -2));
+
+        mDisplay = line(Color.WHITE, 64);
+        mDisplay.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        mDisplay.setAutoSizeTextTypeUniformWithConfiguration(28, 64, 2, TypedValue.COMPLEX_UNIT_SP);
+        screen.addView(mDisplay, new LinearLayout.LayoutParams(-1, dp(84)));
+
+        mResult = line(0xFF8E8E93, 26);
+        screen.addView(mResult, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(screen, new LinearLayout.LayoutParams(-1, 0, 2f));
 
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         for (String[] row : KEYS) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
-            r.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             for (String k : row) r.addView(makeKey(k), keyParams());
             grid.addView(r, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 5f));
         setContentView(root);
+        refresh();
 
         if (HiddenApps.getCode() == null) showSetCodeDialog(this, null);
     }
 
+    private TextView line(int color, int sp) {
+        TextView t = new TextView(this);
+        t.setTextColor(color);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        t.setTextDirection(View.TEXT_DIRECTION_LTR);
+        t.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        return t;
+    }
+
     private LinearLayout.LayoutParams keyParams() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        int m = dp(4);
+        int m = dp(5);
         lp.setMargins(m, m, m, m);
         return lp;
     }
@@ -89,75 +111,172 @@ public class CalculatorActivity extends Activity {
         Button btn = new Button(this);
         btn.setText(k);
         btn.setAllCaps(false);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        btn.setTypeface(Typeface.DEFAULT);
+        btn.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, k.equals("AC") ? 22 : 28);
         btn.setPadding(0, 0, 0, 0);
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
+        btn.setStateListAnimator(null);
         boolean op = "÷×−+=".contains(k);
-        boolean fn = "C⌫%".contains(k);
+        boolean fn = k.equals("AC") || k.equals("⌫") || k.equals("%");
+        int color = op ? C_OP : fn ? C_FN : C_DIGIT;
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(k.equals("=") ? 0xFFFF9800 : op ? 0xFF3A3A3A : fn ? 0xFF5A5A5A : 0xFF222222);
-        btn.setBackground(bg);
-        btn.setTextColor(op && !k.equals("=") ? 0xFFFF9800 : Color.WHITE);
-        btn.setOnClickListener(v -> onKey(k));
+        bg.setCornerRadius(dp(40));
+        bg.setColor(color);
+        btn.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(fn ? 0x55FFFFFF : 0x40FFFFFF), bg, null));
+        btn.setTextColor(fn ? Color.BLACK : Color.WHITE);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            onKey(k);
+        });
+        if (k.equals("⌫")) {
+            btn.setOnLongClickListener(v -> { onKey("AC"); return true; });
+        }
         return btn;
     }
 
     private void onKey(String k) {
+        char c = k.charAt(0);
         switch (k) {
-            case "C":
+            case "AC":
                 mExpr.setLength(0);
+                mHistory.setText("");
+                mJustEvaluated = false;
                 break;
             case "⌫":
-                if (mExpr.length() > 0) mExpr.setLength(mExpr.length() - 1);
+                if (mJustEvaluated) { mExpr.setLength(0); mJustEvaluated = false; }
+                else if (mExpr.length() > 0) mExpr.setLength(mExpr.length() - 1);
                 break;
             case "=":
                 onEquals();
                 return;
+            case "±":
+                toggleSign();
+                mJustEvaluated = false;
+                break;
+            case "%":
+                if (mExpr.length() == 0 || !Character.isDigit(last())) return;
+                mExpr.append('%');
+                mJustEvaluated = false;
+                break;
+            case ".":
+                if (mJustEvaluated) { mExpr.setLength(0); mJustEvaluated = false; }
+                if (currentNumber().contains(".")) return;
+                if (mExpr.length() == 0 || !Character.isDigit(last())) mExpr.append('0');
+                mExpr.append('.');
+                break;
             default:
-                if (isOp(k.charAt(0)) && mExpr.length() > 0 && isOp(mExpr.charAt(mExpr.length() - 1))) {
-                    mExpr.setLength(mExpr.length() - 1);
+                if (isBinaryOp(c)) {
+                    mJustEvaluated = false;
+                    if (mExpr.length() == 0) {
+                        if (c == '−') mExpr.append(c);
+                        break;
+                    }
+                    if (isBinaryOp(last())) mExpr.setLength(mExpr.length() - 1);
+                    if (mExpr.length() == 0 || last() == '.') break;
+                    mExpr.append(c);
+                } else { // digit
+                    if (mJustEvaluated) { mExpr.setLength(0); mJustEvaluated = false; }
+                    if (mExpr.length() > 0 && last() == '%') mExpr.append('×');
+                    if (currentNumber().equals("0")) mExpr.setLength(mExpr.length() - 1);
+                    if (mExpr.length() >= MAX_LEN) return;
+                    mExpr.append(c);
                 }
-                if (isOp(k.charAt(0)) && mExpr.length() == 0 && !k.equals("−")) return;
-                mExpr.append(k);
         }
         refresh();
+    }
+
+    private char last() {
+        return mExpr.charAt(mExpr.length() - 1);
+    }
+
+    /** Digits/dot of the number currently being typed (without sign). */
+    private String currentNumber() {
+        int i = mExpr.length();
+        while (i > 0 && (Character.isDigit(mExpr.charAt(i - 1)) || mExpr.charAt(i - 1) == '.')) i--;
+        return mExpr.substring(i);
+    }
+
+    private void toggleSign() {
+        int end = mExpr.length();
+        if (end > 0 && last() == '%') end--;
+        int i = end;
+        while (i > 0 && (Character.isDigit(mExpr.charAt(i - 1)) || mExpr.charAt(i - 1) == '.')) i--;
+        if (i == end) return; // no number to toggle
+        boolean negated = i > 0 && mExpr.charAt(i - 1) == '−'
+                && (i == 1 || isBinaryOp(mExpr.charAt(i - 2)));
+        if (negated) mExpr.deleteCharAt(i - 1);
+        else mExpr.insert(i, '−');
     }
 
     private void onEquals() {
         String code = HiddenApps.getCode();
         if (code != null && mExpr.toString().equals(code)) {
             mExpr.setLength(0);
+            mHistory.setText("");
+            mJustEvaluated = false;
             refresh();
             startActivity(new Intent(this, HiddenAppsActivity.class));
             return;
         }
+        if (mExpr.length() == 0 || !hasOp(mExpr)) return;
         String r = evaluate(mExpr.toString());
-        if (r != null) {
-            mExpr.setLength(0);
-            mExpr.append(r);
-        } else {
+        if (r == null) {
             mResult.setText("שגיאה");
             return;
         }
+        mHistory.setText(pretty(mExpr.toString()) + " =");
+        mExpr.setLength(0);
+        mExpr.append(r);
+        mJustEvaluated = true;
         refresh();
-        mResult.setText("");
     }
 
     private void refresh() {
-        mDisplay.setText(mExpr.toString());
-        String r = hasOp(mExpr) ? evaluate(mExpr.toString()) : null;
-        mResult.setText(r == null ? "" : r);
+        mDisplay.setText(mExpr.length() == 0 ? "0" : pretty(mExpr.toString()));
+        String r = hasOp(mExpr) && !mJustEvaluated ? evaluate(mExpr.toString()) : null;
+        mResult.setText(r == null ? "" : pretty(r));
     }
 
-    private static boolean isOp(char c) {
-        return c == '+' || c == '−' || c == '×' || c == '÷' || c == '%';
+    /** Adds thousands separators to every number in the expression. */
+    private static String pretty(String s) {
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isDigit(c)) {
+                int j = i;
+                while (j < s.length() && Character.isDigit(s.charAt(j))) j++;
+                String intPart = s.substring(i, j);
+                for (int k = 0; k < intPart.length(); k++) {
+                    if (k > 0 && (intPart.length() - k) % 3 == 0) out.append(',');
+                    out.append(intPart.charAt(k));
+                }
+                if (j < s.length() && s.charAt(j) == '.') {
+                    int f = j + 1;
+                    while (f < s.length() && Character.isDigit(s.charAt(f))) f++;
+                    out.append(s, j, f);
+                    j = f;
+                }
+                i = j;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean isBinaryOp(char c) {
+        return c == '+' || c == '−' || c == '×' || c == '÷';
     }
 
     private static boolean hasOp(CharSequence s) {
-        for (int i = 1; i < s.length(); i++) if (isOp(s.charAt(i))) return true;
+        for (int i = 1; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (isBinaryOp(c) || c == '%') return true;
+        }
         return false;
     }
 
@@ -252,6 +371,8 @@ public class CalculatorActivity extends Activity {
             String c2 = second.getText().toString();
             if (c1.length() < 4) {
                 Toast.makeText(a, "הקוד חייב להיות לפחות 4 ספרות", Toast.LENGTH_SHORT).show();
+            } else if (c1.startsWith("0")) {
+                Toast.makeText(a, "הקוד לא יכול להתחיל ב-0", Toast.LENGTH_SHORT).show();
             } else if (!c1.equals(c2)) {
                 Toast.makeText(a, "הקודים לא תואמים", Toast.LENGTH_SHORT).show();
             } else {
