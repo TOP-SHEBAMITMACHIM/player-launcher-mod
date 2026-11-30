@@ -40,21 +40,6 @@ patch(S5 + "model/LoaderCursor.smali",
       "    return-void\n"
       "    :hc_keep\n")
 
-# 2b. Disguise: when reading the calculator's label/icon, read the chosen app's instead.
-CL = S5 + "icons/LauncherActivityCachingLogic.smali"
-DISGUISE = "    invoke-static {%s}, Lcom/hidecalc/HiddenApps;->disguise(Landroid/content/pm/LauncherActivityInfo;)Landroid/content/pm/LauncherActivityInfo;\n    move-result-object %s\n"
-patch(CL,
-      ".method public getLabel(Landroid/content/pm/LauncherActivityInfo;)Ljava/lang/CharSequence;\n"
-      "    .locals 1\n"
-      '    .param p1, "object"    # Landroid/content/pm/LauncherActivityInfo;\n',
-      "\n" + DISGUISE % ("p1", "p1"))
-patch(CL,
-      ".method public loadIcon(Landroid/content/Context;Landroid/content/pm/LauncherActivityInfo;)Lcom/android/launcher3/icons/BitmapInfo;\n"
-      "    .locals 4\n"
-      '    .param p1, "context"    # Landroid/content/Context;\n'
-      '    .param p2, "object"    # Landroid/content/pm/LauncherActivityInfo;\n',
-      "\n" + DISGUISE % ("p2", "p2"))
-
 # 3. Manifest: calculator (app icon) + hidden-apps screen.
 activities = '''
         <activity android:name="com.hidecalc.CalculatorActivity" android:label="מחשבון" android:icon="@drawable/hc_ic_calc" android:roundIcon="@drawable/hc_ic_calc" android:exported="true" android:taskAffinity="com.hidecalc.calc" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:screenOrientation="unspecified" android:configChanges="orientation|screenSize|keyboardHidden">

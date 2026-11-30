@@ -87,33 +87,8 @@ public class CalculatorActivity extends Activity {
         refresh();
 
         if (HiddenApps.getCode(false) == null) {
-            showCodeDialog(this, "הגדרת קוד סודי",
-                    "כדי לפתוח את האפליקציות המוסתרות: מקלידים את הקוד במחשבון ולוחצים =", false, null);
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        applyDisguiseToTask(this);
-    }
-
-    /** Recents shows the disguise app's name/icon instead of "מחשבון". */
-    static void applyDisguiseToTask(Activity a) {
-        try {
-            String pkg = HiddenApps.getDisguise();
-            if (pkg == null) return;
-            android.content.pm.PackageManager pm = a.getPackageManager();
-            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
-            android.graphics.drawable.Drawable d = pm.getApplicationIcon(ai);
-            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
-                    96, 96, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
-            d.setBounds(0, 0, 96, 96);
-            d.draw(cv);
-            a.setTaskDescription(new android.app.ActivityManager.TaskDescription(
-                    pm.getApplicationLabel(ai).toString(), bmp));
-        } catch (Throwable ignored) {
+            PinDialog.show(this, "בחירת קוד סודי",
+                    "כדי לפתוח את האפליקציות המוסתרות מקלידים את הקוד במחשבון ולוחצים =", false, null);
         }
     }
 
@@ -374,50 +349,5 @@ public class CalculatorActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    /** Shared with the hidden-apps screen. decoy=true edits the decoy code. */
-    static void showCodeDialog(final Activity a, String title, String msg, final boolean decoy,
-            final Runnable onDone) {
-        final EditText first = new EditText(a);
-        first.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        first.setHint("קוד חדש (4+ ספרות)");
-        final EditText second = new EditText(a);
-        second.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        second.setHint("הקלד שוב את הקוד");
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = Math.round(20 * a.getResources().getDisplayMetrics().density);
-        box.setPadding(p, p / 2, p, 0);
-        box.addView(first);
-        box.addView(second);
-
-        AlertDialog.Builder bld = new AlertDialog.Builder(a)
-                .setTitle(title)
-                .setView(box)
-                .setPositiveButton("שמור", null)
-                .setNegativeButton("ביטול", null);
-        if (msg != null) bld.setMessage(msg);
-        final AlertDialog d = bld.create();
-        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String c1 = first.getText().toString();
-            String c2 = second.getText().toString();
-            String other = HiddenApps.getCode(!decoy);
-            if (c1.length() < 4) {
-                Toast.makeText(a, "הקוד חייב להיות לפחות 4 ספרות", Toast.LENGTH_SHORT).show();
-            } else if (c1.startsWith("0")) {
-                Toast.makeText(a, "הקוד לא יכול להתחיל ב-0", Toast.LENGTH_SHORT).show();
-            } else if (!c1.equals(c2)) {
-                Toast.makeText(a, "הקודים לא תואמים", Toast.LENGTH_SHORT).show();
-            } else if (c1.equals(other)) {
-                Toast.makeText(a, "הקוד הזה כבר בשימוש", Toast.LENGTH_SHORT).show();
-            } else {
-                HiddenApps.setCode(decoy, c1);
-                Toast.makeText(a, "הקוד נשמר", Toast.LENGTH_SHORT).show();
-                d.dismiss();
-                if (onDone != null) onDone.run();
-            }
-        }));
-        d.show();
     }
 }

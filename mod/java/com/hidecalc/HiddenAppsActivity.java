@@ -1,34 +1,38 @@
 package com.hidecalc;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.util.TypedValue;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.BaseAdapter;
-import android.widget.Button;
-import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.GridView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.RadioButton;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,7 +51,9 @@ public class HiddenAppsActivity extends Activity {
 
     private final List<App> mApps = new ArrayList<>();
     private BaseAdapter mAdapter;
-    private TextView mEmpty;
+    private View mEmpty;
+    private GridView mGrid;
+    private TextView mSubtitle;
     private boolean mDecoy;
 
     @Override
@@ -57,72 +63,58 @@ public class HiddenAppsActivity extends Activity {
         mDecoy = getIntent().getBooleanExtra(EXTRA_DECOY, false);
         // Keep the hidden list out of screenshots and the recents thumbnail.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        getWindow().setStatusBarColor(0xFF121212);
-        getWindow().setNavigationBarColor(0xFF121212);
+        getWindow().setStatusBarColor(Ui.BG);
+        getWindow().setNavigationBarColor(Ui.BG);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF121212);
+        LinearLayout root = Ui.vbox(this);
+        root.setBackgroundColor(Ui.BG);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        int pad = dp(12);
-        root.setPadding(pad, pad, pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("אפליקציות מוסתרות");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        root.addView(title);
+        // Header: title + count, settings chip.
+        LinearLayout head = Ui.hbox(this);
+        head.setPadding(dp(20), dp(16), dp(16), dp(12));
+        LinearLayout titles = Ui.vbox(this);
+        titles.addView(Ui.text(this, "אפליקציות מוסתרות", 22, Ui.TEXT, true));
+        mSubtitle = Ui.text(this, "", 13, Ui.TEXT_2, false);
+        titles.addView(mSubtitle);
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(Ui.chipButton(this, "הגדרות", v -> showSettings()));
+        root.addView(head);
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(0, dp(8), 0, dp(8));
-        bar.addView(makeButton("בחר אפליקציות", v -> showPicker()), new LinearLayout.LayoutParams(0, -2, 1f));
-        bar.addView(new View(this), new LinearLayout.LayoutParams(dp(8), 1));
-        bar.addView(makeButton("הגדרות", v -> showSettings()), new LinearLayout.LayoutParams(0, -2, 1f));
-        root.addView(bar);
-
-        mEmpty = new TextView(this);
-        mEmpty.setText("אין אפליקציות מוסתרות.\nלחץ על \"בחר אפליקציות\" כדי להסתיר.");
-        mEmpty.setTextColor(0xFFAAAAAA);
-        mEmpty.setGravity(Gravity.CENTER);
-        mEmpty.setPadding(0, dp(40), 0, 0);
-        root.addView(mEmpty);
-
-        GridView grid = new GridView(this);
-        grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(80));
-        grid.setVerticalSpacing(dp(12));
-        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        // Body: grid of hidden apps, or empty state.
+        FrameLayout body = new FrameLayout(this);
+        mGrid = new GridView(this);
+        mGrid.setNumColumns(4);
+        mGrid.setVerticalSpacing(dp(6));
+        mGrid.setHorizontalSpacing(dp(4));
+        mGrid.setPadding(dp(10), dp(4), dp(10), dp(8));
+        mGrid.setClipToPadding(false);
+        mGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
         mAdapter = new BaseAdapter() {
             public int getCount() { return mApps.size(); }
             public Object getItem(int i) { return mApps.get(i); }
             public long getItemId(int i) { return i; }
             public View getView(int i, View cv, ViewGroup parent) { return appCell(mApps.get(i)); }
         };
-        grid.setAdapter(mAdapter);
-        grid.setOnItemClickListener((p, v, i, id) -> launch(mApps.get(i).pkg));
-        grid.setOnItemLongClickListener((p, v, i, id) -> {
-            final App a = mApps.get(i);
-            new AlertDialog.Builder(this)
-                    .setTitle(a.label)
-                    .setItems(new CharSequence[]{"החזר למסך הרגיל (בטל הסתרה)"}, (d, w) -> {
-                        Set<String> s = HiddenApps.getHidden(mDecoy);
-                        s.remove(a.pkg);
-                        HiddenApps.setHidden(mDecoy, s);
-                        reload();
-                    })
-                    .show();
+        mGrid.setAdapter(mAdapter);
+        mGrid.setOnItemClickListener((p, v, i, id) -> launch(mApps.get(i).pkg));
+        mGrid.setOnItemLongClickListener((p, v, i, id) -> {
+            showAppActions(mApps.get(i));
             return true;
         });
-        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        body.addView(mGrid, new FrameLayout.LayoutParams(-1, -1));
+
+        mEmpty = emptyState();
+        body.addView(mEmpty, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        TextView add = Ui.primaryButton(this, "+  הוספת אפליקציות", v -> showPicker());
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+        al.setMargins(dp(16), dp(8), dp(16), dp(16));
+        root.addView(add, al);
+
         setContentView(root);
         reload();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        CalculatorActivity.applyDisguiseToTask(this);
     }
 
     @Override
@@ -130,6 +122,24 @@ public class HiddenAppsActivity extends Activity {
         super.onStop();
         // Lock again as soon as the screen is left; re-entry requires the code.
         finish();
+    }
+
+    private View emptyState() {
+        LinearLayout e = Ui.vbox(this);
+        e.setGravity(Gravity.CENTER);
+        e.setPadding(dp(32), 0, dp(32), dp(40));
+        TextView lock = Ui.text(this, "🔒", 34, Ui.TEXT, false);
+        lock.setGravity(Gravity.CENTER);
+        lock.setBackground(Ui.oval(Ui.SURFACE, 0, 0));
+        e.addView(lock, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        TextView t = Ui.text(this, "אין כאן עדיין אפליקציות", 18, Ui.TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(18), 0, dp(6));
+        e.addView(t);
+        TextView s = Ui.text(this, "אפליקציות שתוסיף לכאן ייעלמו ממסך הבית, מהחיפוש ומההתראות.", 14, Ui.TEXT_2, false);
+        s.setGravity(Gravity.CENTER);
+        e.addView(s);
+        return e;
     }
 
     private void reload() {
@@ -141,7 +151,11 @@ public class HiddenAppsActivity extends Activity {
         }
         sort(mApps);
         mAdapter.notifyDataSetChanged();
-        mEmpty.setVisibility(mApps.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean empty = mApps.isEmpty();
+        mEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        mGrid.setVisibility(empty ? View.GONE : View.VISIBLE);
+        mSubtitle.setText(empty ? "הכספת ריקה"
+                : mApps.size() == 1 ? "אפליקציה אחת" : mApps.size() + " אפליקציות");
     }
 
     private static void sort(List<App> l) {
@@ -166,152 +180,210 @@ public class HiddenAppsActivity extends Activity {
         return out;
     }
 
-    // ------------------------------------------------------------------ settings
+    // ------------------------------------------------------------------ app actions
 
-    private void showSettings() {
-        final List<CharSequence> items = new ArrayList<>();
-        final List<Runnable> actions = new ArrayList<>();
-        items.add("שנה קוד");
-        actions.add(() -> CalculatorActivity.showCodeDialog(this, "שינוי קוד", null, mDecoy, null));
-        if (!mDecoy) {
-            String decoy = HiddenApps.getCode(true);
-            items.add(decoy == null ? "הגדר קוד הסוואה" : "שנה קוד הסוואה");
-            actions.add(() -> CalculatorActivity.showCodeDialog(this, "קוד הסוואה",
-                    "קוד שני שפותח מסך מוסתרות נפרד וריק, למקרה שמכריחים אותך להראות. "
-                            + "אפליקציות שתסתיר שם יוסתרו גם הן.", true, null));
-            if (decoy != null) {
-                items.add("מחק קוד הסוואה");
-                actions.add(() -> {
-                    HiddenApps.setCode(true, null);
-                    Toast.makeText(this, "קוד ההסוואה נמחק", Toast.LENGTH_SHORT).show();
+    private void showAppActions(final App a) {
+        Ui.sheet(this, a.icon, a.label,
+                new CharSequence[]{"פתיחה", "החזרה למסך הבית (ביטול הסתרה)"},
+                new int[]{Ui.TEXT, Ui.DANGER},
+                which -> {
+                    if (which == 0) {
+                        launch(a.pkg);
+                    } else {
+                        Set<String> s = HiddenApps.getHidden(mDecoy);
+                        s.remove(a.pkg);
+                        HiddenApps.setHidden(mDecoy, s);
+                        reload();
+                        Toast.makeText(this, a.label + " חזרה למסך הבית", Toast.LENGTH_SHORT).show();
+                    }
                 });
-            }
-            items.add("מראה האייקון (הסוואה)");
-            actions.add(this::showDisguisePicker);
-            boolean block = HiddenApps.isNotifBlockEnabled();
-            items.add(block ? "חסימת התראות של מוסתרות: פועל" : "חסימת התראות של מוסתרות: כבוי");
-            actions.add(() -> {
-                HiddenApps.setNotifBlockEnabled(!block);
-                Toast.makeText(this, !block ? "התראות של אפליקציות מוסתרות ייחסמו" : "החסימה כובתה",
-                        Toast.LENGTH_SHORT).show();
-            });
-            items.add("מידע על הגנה מניחוש");
-            actions.add(() -> new AlertDialog.Builder(this)
-                    .setTitle("הגנה מניחוש")
-                    .setMessage("אחרי " + HiddenApps.MAX_FAILS + " קודים שגויים ברצף, שום קוד לא יעבוד במשך "
-                            + (HiddenApps.LOCK_MS / 60000) + " דקות. המחשבון לא מראה שום סימן לכך.")
-                    .setPositiveButton("הבנתי", null)
-                    .show());
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("הגדרות")
-                .setItems(items.toArray(new CharSequence[0]), (d, w) -> actions.get(w).run())
-                .show();
     }
 
-    private void showDisguisePicker() {
-        final List<App> apps = new ArrayList<>(launchableApps().values());
-        sort(apps);
-        App def = new App();
-        def.pkg = null;
-        def.label = "מחשבון (ברירת מחדל)";
-        try {
-            def.icon = getPackageManager().getActivityIcon(
-                    new android.content.ComponentName(this, CalculatorActivity.class));
-        } catch (Exception e) {
-            def.icon = null;
-        }
-        apps.add(0, def);
-        final String cur = HiddenApps.getDisguise();
-        final AlertDialog[] dlg = new AlertDialog[1];
-        ListView list = appList(apps, i -> {
-            String p = apps.get(i).pkg;
-            return p == null ? cur == null : p.equals(cur);
-        }, false);
-        list.setOnItemClickListener((p, v, i, id) -> {
-            HiddenApps.setDisguise(apps.get(i).pkg);
-            CalculatorActivity.applyDisguiseToTask(this);
-            Toast.makeText(this, "האייקון עודכן במסך הבית", Toast.LENGTH_SHORT).show();
-            if (dlg[0] != null) dlg[0].dismiss();
-        });
-        dlg[0] = new AlertDialog.Builder(this)
-                .setTitle("איך הכספת תיראה במסך הבית?")
-                .setView(list)
-                .setNegativeButton("ביטול", null)
-                .show();
-    }
-
-    // ------------------------------------------------------------------ pick apps to hide
+    // ------------------------------------------------------------------ picker page
 
     private void showPicker() {
-        final List<App> apps = new ArrayList<>(launchableApps().values());
+        final List<App> all = new ArrayList<>(launchableApps().values());
         if (mDecoy) {
             // The decoy vault must not reveal what the real vault hides.
             final Set<String> secret = HiddenApps.getHidden(false);
-            apps.removeIf(a -> secret.contains(a.pkg));
+            all.removeIf(a -> secret.contains(a.pkg));
         }
-        sort(apps);
-        final Set<String> hidden = HiddenApps.getHidden(mDecoy);
-        final boolean[] checked = new boolean[apps.size()];
-        for (int i = 0; i < apps.size(); i++) checked[i] = hidden.contains(apps.get(i).pkg);
+        sort(all);
+        final Set<String> chosen = new HashSet<>(HiddenApps.getHidden(mDecoy));
+        chosen.retainAll(pkgs(all));
+        final List<App> shown = new ArrayList<>(all);
 
-        final ListView list = appList(apps, i -> checked[i], true);
-        list.setOnItemClickListener((p, v, i, id) -> {
-            checked[i] = !checked[i];
-            ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
-        });
+        LinearLayout page = Ui.vbox(this);
+        final Dialog[] dlg = new Dialog[1];
+        page.addView(Ui.header(this, "בחירת אפליקציות", "האפליקציות המסומנות יוסתרו",
+                v -> dlg[0].dismiss()));
 
-        new AlertDialog.Builder(this)
-                .setTitle("סמן אפליקציות להסתרה")
-                .setView(list)
-                .setPositiveButton("שמור", (d, w) -> {
-                    for (int i = 0; i < apps.size(); i++) {
-                        if (checked[i]) hidden.add(apps.get(i).pkg);
-                        else hidden.remove(apps.get(i).pkg);
-                    }
-                    HiddenApps.setHidden(mDecoy, hidden);
-                    reload();
-                    Toast.makeText(this, "נשמר", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("ביטול", null)
-                .show();
-    }
+        EditText search = new EditText(this);
+        search.setHint("חיפוש אפליקציה");
+        search.setHintTextColor(Ui.TEXT_2);
+        search.setTextColor(Ui.TEXT);
+        search.setTextSize(15);
+        search.setSingleLine(true);
+        search.setBackground(Ui.rounded(Ui.SURFACE, dp(22)));
+        search.setPadding(dp(18), dp(10), dp(18), dp(10));
+        search.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.setMargins(dp(16), 0, dp(16), dp(8));
+        page.addView(search, sl);
 
-    private interface IntPredicate { boolean test(int i); }
+        final TextView save = Ui.primaryButton(this, "", null);
+        final Runnable updateSave = () -> save.setText(chosen.isEmpty() ? "שמירה"
+                : "שמירה (" + chosen.size() + " מסומנות)");
 
-    /** A list of apps with icon + name and a checkbox (multi) or radio button (single). */
-    private ListView appList(final List<App> apps, final IntPredicate isChecked, final boolean multi) {
-        ListView list = new ListView(this);
-        list.setAdapter(new BaseAdapter() {
-            public int getCount() { return apps.size(); }
-            public Object getItem(int i) { return apps.get(i); }
+        final ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        final BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() { return shown.size(); }
+            public Object getItem(int i) { return shown.get(i); }
             public long getItemId(int i) { return i; }
             public View getView(int i, View cv, ViewGroup parent) {
-                LinearLayout row = new LinearLayout(HiddenAppsActivity.this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
+                App a = shown.get(i);
+                LinearLayout row = Ui.hbox(HiddenAppsActivity.this);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                row.setPadding(dp(16), dp(8), dp(16), dp(8));
-                ImageView iv = new ImageView(HiddenAppsActivity.this);
-                iv.setImageDrawable(apps.get(i).icon);
-                row.addView(iv, new LinearLayout.LayoutParams(dp(40), dp(40)));
-                TextView tv = new TextView(HiddenAppsActivity.this);
-                tv.setText(apps.get(i).label);
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                tv.setPadding(dp(12), 0, dp(12), 0);
-                tv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+                row.setPadding(dp(20), dp(10), dp(20), dp(10));
+                row.setBackground(Ui.press(new ColorDrawable(Color.TRANSPARENT), 0));
+                row.addView(Ui.icon(HiddenAppsActivity.this, a.icon, 42));
+                TextView tv = Ui.text(HiddenAppsActivity.this, a.label, 16, Ui.TEXT, false);
+                tv.setPadding(dp(14), 0, dp(14), 0);
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
-                android.widget.CompoundButton cb = multi
-                        ? new CheckBox(HiddenAppsActivity.this)
-                        : new RadioButton(HiddenAppsActivity.this);
-                cb.setChecked(isChecked.test(i));
-                cb.setClickable(false);
-                cb.setFocusable(false);
-                row.addView(cb);
+                TextView check = Ui.check(HiddenAppsActivity.this);
+                Ui.setCheck(HiddenAppsActivity.this, check, chosen.contains(a.pkg));
+                row.addView(check);
                 return row;
             }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> {
+            String pkg = shown.get(i).pkg;
+            if (!chosen.remove(pkg)) chosen.add(pkg);
+            adapter.notifyDataSetChanged();
+            updateSave.run();
         });
-        return list;
+        page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable e) {
+                String q = e.toString().trim().toLowerCase(Locale.ROOT);
+                shown.clear();
+                for (App a : all) {
+                    if (q.isEmpty() || a.label.toString().toLowerCase(Locale.ROOT).contains(q)) shown.add(a);
+                }
+                adapter.notifyDataSetChanged();
+            }
+        });
+
+        save.setOnClickListener(v -> {
+            Set<String> keep = HiddenApps.getHidden(mDecoy);
+            keep.removeAll(pkgs(all));   // apps not in this list (e.g. uninstalled) stay as they were
+            keep.addAll(chosen);
+            HiddenApps.setHidden(mDecoy, keep);
+            reload();
+            dlg[0].dismiss();
+            Toast.makeText(this, "נשמר", Toast.LENGTH_SHORT).show();
+        });
+        updateSave.run();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.setMargins(dp(16), dp(8), dp(16), dp(16));
+        page.addView(save, bl);
+
+        dlg[0] = Ui.page(this, page);
+        dlg[0].show();
+    }
+
+    private static Set<String> pkgs(List<App> l) {
+        Set<String> s = new HashSet<>();
+        for (App a : l) s.add(a.pkg);
+        return s;
+    }
+
+    // ------------------------------------------------------------------ settings page
+
+    private void showSettings() {
+        final Dialog[] dlg = new Dialog[1];
+        LinearLayout page = Ui.vbox(this);
+        page.addView(Ui.header(this, "הגדרות", null, v -> dlg[0].dismiss()));
+
+        ScrollView scroll = new ScrollView(this);
+        final LinearLayout content = Ui.vbox(this);
+        content.setPadding(0, 0, 0, dp(24));
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        final Runnable[] build = new Runnable[1];
+        build[0] = () -> {
+            content.removeAllViews();
+
+            content.addView(Ui.sectionTitle(this, "קודים"));
+            LinearLayout codes = Ui.card(this);
+            codes.addView(Ui.row(this, "שינוי הקוד", "הקוד שפותח את המסך הזה",
+                    Ui.TEXT, Ui.chevron(this), v -> PinDialog.show(this, "קוד חדש",
+                            "מקלידים אותו במחשבון ולוחצים =", mDecoy, null)));
+            if (!mDecoy) {
+                final boolean hasDecoy = HiddenApps.getCode(true) != null;
+                Ui.addDivider(this, codes);
+                codes.addView(Ui.row(this, "קוד הסוואה",
+                        hasDecoy ? "מוגדר · פותח כספת נפרדת וריקה" : "לא מוגדר · כספת ריקה למקרה שמכריחים אותך",
+                        Ui.TEXT, Ui.chevron(this), v -> PinDialog.show(this, "קוד הסוואה",
+                                "קוד שני שפותח כספת נפרדת וריקה, למקרה שמכריחים אותך להראות",
+                                true, build[0])));
+                if (hasDecoy) {
+                    Ui.addDivider(this, codes);
+                    codes.addView(Ui.row(this, "מחיקת קוד ההסוואה", null, Ui.DANGER, null, v -> {
+                        HiddenApps.setCode(true, null);
+                        Toast.makeText(this, "קוד ההסוואה נמחק", Toast.LENGTH_SHORT).show();
+                        build[0].run();
+                    }));
+                }
+            }
+            content.addView(codes, Ui.cardParams(this));
+
+            if (!mDecoy) {
+                content.addView(Ui.sectionTitle(this, "פרטיות"));
+                LinearLayout privacy = Ui.card(this);
+                final Switch sw = new Switch(this);
+                sw.setChecked(HiddenApps.isNotifBlockEnabled());
+                sw.setClickable(false);
+                ColorStateList thumb = new ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.ACCENT, 0xFFB8BCC4});
+                ColorStateList track = new ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x80FF9F0A, 0xFF3A3F48});
+                sw.setThumbTintList(thumb);
+                sw.setTrackTintList(track);
+                privacy.addView(Ui.row(this, "חסימת התראות", "התראות של אפליקציות מוסתרות לא יופיעו",
+                        Ui.TEXT, sw, v -> {
+                            boolean on = !sw.isChecked();
+                            sw.setChecked(on);
+                            HiddenApps.setNotifBlockEnabled(on);
+                        }));
+                content.addView(privacy, Ui.cardParams(this));
+
+                content.addView(Ui.sectionTitle(this, "אבטחה"));
+                LinearLayout sec = Ui.card(this);
+                sec.addView(Ui.row(this, "הגנה מניחוש",
+                        "אחרי " + HiddenApps.MAX_FAILS + " קודים שגויים ברצף אף קוד לא עובד "
+                                + (HiddenApps.LOCK_MS / 60000) + " דקות. המחשבון לא מראה שום סימן.",
+                        Ui.TEXT, null, null));
+                Ui.addDivider(this, sec);
+                sec.addView(Ui.row(this, "נעילה אוטומטית",
+                        "המסך הזה ננעל ברגע שיוצאים ממנו, ולא נראה בצילומי מסך",
+                        Ui.TEXT, null, null));
+                content.addView(sec, Ui.cardParams(this));
+            }
+        };
+        build[0].run();
+
+        dlg[0] = Ui.page(this, page);
+        dlg[0].show();
     }
 
     // ------------------------------------------------------------------ helpers
@@ -327,36 +399,21 @@ public class HiddenAppsActivity extends Activity {
     }
 
     private View appCell(App a) {
-        LinearLayout cell = new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout cell = Ui.vbox(this);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(a.icon);
-        cell.addView(iv, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        TextView tv = new TextView(this);
-        tv.setText(a.label);
-        tv.setTextColor(Color.WHITE);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        cell.setPadding(dp(2), dp(10), dp(2), dp(8));
+        cell.setBackground(Ui.press(new ColorDrawable(Color.TRANSPARENT), dp(16)));
+        cell.addView(Ui.icon(this, a.icon, 54));
+        TextView tv = Ui.text(this, a.label, 12, Ui.TEXT, false);
         tv.setGravity(Gravity.CENTER);
         tv.setMaxLines(2);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setPadding(0, dp(6), 0, 0);
         cell.addView(tv, new LinearLayout.LayoutParams(-1, -2));
         return cell;
     }
 
-    private Button makeButton(String text, View.OnClickListener l) {
-        Button btn = new Button(this);
-        btn.setText(text);
-        btn.setAllCaps(false);
-        btn.setTextColor(Color.WHITE);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(12));
-        bg.setColor(0xFF2E2E2E);
-        btn.setBackground(bg);
-        btn.setOnClickListener(l);
-        return btn;
-    }
-
     private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return Ui.dp(this, v);
     }
 }

@@ -3,18 +3,14 @@ package com.hidecalc;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.LauncherActivityInfo;
-import android.content.pm.LauncherApps;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -43,8 +39,6 @@ public final class HiddenApps {
 
     private static volatile Set<String> sHiddenAll; // union of real + decoy
     private static volatile Context sContext;
-    private static volatile String sDisguise;
-    private static volatile boolean sDisguiseLoaded;
     private static boolean sStartHandled;
 
     private HiddenApps() {}
@@ -207,27 +201,12 @@ public final class HiddenApps {
         }
     }
 
-    // ------------------------------------------------------------------ disguise
+    // ------------------------------------------------------------------ cleanup
 
-    /** Package whose name + icon the calculator shows, or null for the default calculator look. */
-    public static String getDisguise() {
-        if (!sDisguiseLoaded) {
-            SharedPreferences p = prefs();
-            if (p != null) {
-                sDisguise = p.getString(KEY_DISGUISE, null);
-                sDisguiseLoaded = true;
-            }
-        }
-        return sDisguise;
-    }
-
-    public static void setDisguise(String pkg) {
-        SharedPreferences p = prefs();
-        if (p == null) return;
-        if (pkg == null) p.edit().remove(KEY_DISGUISE).commit();
-        else p.edit().putString(KEY_DISGUISE, pkg).commit();
-        sDisguise = pkg;
-        sDisguiseLoaded = true;
+    /** The icon-disguise option was removed; drop its saved choice so the calculator looks normal. */
+    private static void clearOldDisguise(SharedPreferences p) {
+        if (!p.contains(KEY_DISGUISE)) return;
+        p.edit().remove(KEY_DISGUISE).commit();
         try {
             Context c = ctx();
             Class<?> las = Class.forName("com.android.launcher3.LauncherAppState");
@@ -241,28 +220,6 @@ public final class HiddenApps {
         reloadLauncher();
     }
 
-    /**
-     * Patched into LauncherActivityCachingLogic.getLabel/loadIcon: when the calculator is disguised,
-     * the launcher reads the label and icon of the chosen app instead.
-     */
-    public static LauncherActivityInfo disguise(LauncherActivityInfo info) {
-        try {
-            if (info == null) return info;
-            Context c = ctx();
-            if (c == null) return info;
-            ComponentName cn = info.getComponentName();
-            if (!cn.getPackageName().equals(c.getPackageName())
-                    || !cn.getClassName().equals(CalculatorActivity.class.getName())) return info;
-            String pkg = getDisguise();
-            if (pkg == null) return info;
-            LauncherApps la = c.getSystemService(LauncherApps.class);
-            List<LauncherActivityInfo> l = la.getActivityList(pkg, info.getUser());
-            return (l == null || l.isEmpty()) ? info : l.get(0);
-        } catch (Throwable t) {
-            return info;
-        }
-    }
-
     // ------------------------------------------------------------------ launcher start
 
     /** Patched into AppFilter's constructor (runs when the launcher process starts). */
@@ -274,6 +231,7 @@ public final class HiddenApps {
             final SharedPreferences p = prefs();
             if (p == null) return;
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                clearOldDisguise(p);
                 if (isNotifBlockEnabled()) enableNotifListener();
                 // This launcher keeps every app on the home-screen pages; activities added by a
                 // launcher update are never placed there, so put the calculator icon there once.
