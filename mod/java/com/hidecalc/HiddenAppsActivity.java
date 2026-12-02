@@ -561,7 +561,7 @@ public class HiddenAppsActivity extends Activity {
         legend.addView(Ui.row(this, "🔒  מסך קוד", "מסך נעילה רגיל שמבקש את הקוד", Ui.TEXT, null, null));
         Ui.addDivider(this, legend);
         legend.addView(Ui.row(this, "⚠️  הודעה מזויפת",
-                "נראה כמו הודעת אנדרואיד \"האפליקציה לא תואמת\". לחיצה ארוכה על \"סגירה\" פותחת שדה קוד",
+                "נראה כמו הודעת שגיאה של אנדרואיד. לחיצה ארוכה על \"סגירת האפליקציה\" פותחת שדה קוד",
                 Ui.TEXT, null, null));
         LinearLayout.LayoutParams ll = Ui.cardParams(this);
         ll.bottomMargin = dp(8);
