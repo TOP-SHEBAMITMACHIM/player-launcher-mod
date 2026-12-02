@@ -356,12 +356,24 @@ public class HiddenAppsActivity extends Activity {
             if (!mDecoy) {
                 content.addView(Ui.sectionTitle(this, "פרטיות"));
                 LinearLayout privacy = Ui.card(this);
-                final Switch sw = makeSwitch(HiddenApps.isNotifBlockEnabled());
-                privacy.addView(Ui.row(this, "חסימת התראות", "התראות של אפליקציות מוסתרות לא יופיעו",
+                final boolean granted = HiddenApps.isNotifListenerGranted(this);
+                final boolean notifOn = HiddenApps.isNotifBlockEnabled() && granted;
+                final Switch sw = makeSwitch(notifOn);
+                privacy.addView(Ui.row(this, "חסימת התראות",
+                        granted || !HiddenApps.isNotifBlockEnabled()
+                                ? "התראות של אפליקציות מוסתרות לא יופיעו"
+                                : "צריך אישור חד-פעמי של אנדרואיד · לחץ כדי לאשר",
                         Ui.TEXT, sw, v -> {
-                            boolean on = !sw.isChecked();
-                            sw.setChecked(on);
-                            HiddenApps.setNotifBlockEnabled(on);
+                            if (notifOn) {
+                                HiddenApps.setNotifBlockEnabled(false);
+                                build[0].run();
+                            } else if (granted) {
+                                HiddenApps.setNotifBlockEnabled(true);
+                                build[0].run();
+                            } else {
+                                HiddenApps.setNotifBlockEnabled(true);
+                                askNotifAccess();
+                            }
                         }));
                 content.addView(privacy, Ui.cardParams(this));
 
@@ -419,6 +431,28 @@ public class HiddenAppsActivity extends Activity {
         HiddenApps.setIntruderCamEnabled(ok);
         if (!ok) Toast.makeText(this, "בלי הרשאת מצלמה אי אפשר לצלם", Toast.LENGTH_SHORT).show();
         if (mRebuildSettings != null) mRebuildSettings.run();
+    }
+
+    /**
+     * Opens Android's own approval screen for the notification blocker. Leaving the vault locks it
+     * (onStop), so the user re-enters the code afterwards - explained in the toast.
+     */
+    private void askNotifAccess() {
+        android.content.ComponentName cn = new android.content.ComponentName(this, NotifGuard.class);
+        Intent detail = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString());
+        Intent list = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        Toast.makeText(this, "הפעל את המתג ואשר. אחר כך חזור לכספת עם הקוד.", Toast.LENGTH_LONG).show();
+        try {
+            startActivity(detail);
+        } catch (RuntimeException e) {
+            try {
+                startActivity(list);
+            } catch (RuntimeException e2) {
+                Toast.makeText(this, "פתח: הגדרות ← אפליקציות ← גישה מיוחדת ← גישה להתראות",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private Switch makeSwitch(boolean on) {

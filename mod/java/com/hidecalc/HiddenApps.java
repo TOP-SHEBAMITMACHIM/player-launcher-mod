@@ -205,6 +205,16 @@ public final class HiddenApps {
         }
     }
 
+    /** True when Android has approved the notification blocker (by the user or via adb). */
+    public static boolean isNotifListenerGranted(Context c) {
+        try {
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            return nm.isNotificationListenerAccessGranted(new ComponentName(c, NotifGuard.class));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** The launcher holds WRITE_SECURE_SETTINGS, so it can enable its own listener. */
     static void enableNotifListener() {
         try {
