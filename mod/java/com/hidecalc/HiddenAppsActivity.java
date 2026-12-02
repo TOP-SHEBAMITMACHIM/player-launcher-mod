@@ -72,16 +72,32 @@ public class HiddenAppsActivity extends Activity {
 
         // Header: title + count, settings chip.
         LinearLayout head = Ui.hbox(this);
-        head.setPadding(dp(20), dp(16), dp(16), dp(12));
+        head.setPadding(dp(20), dp(14), dp(16), dp(8));
         LinearLayout titles = Ui.vbox(this);
-        titles.addView(Ui.text(this, "אפליקציות מוסתרות", 22, Ui.TEXT, true));
+        titles.addView(Ui.text(this, "הכספת", 22, Ui.TEXT, true));
         mSubtitle = Ui.text(this, "", 13, Ui.TEXT_2, false);
         titles.addView(mSubtitle);
         head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
         head.addView(Ui.chipButton(this, "הגדרות", v -> showSettings()));
         root.addView(head);
 
-        // Body: grid of hidden apps, or empty state.
+        // Tabs: apps / files
+        LinearLayout tabs = Ui.hbox(this);
+        tabs.setBackground(Ui.rounded(Ui.SURFACE, dp(22)));
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        mTabApps = tab("📱  אפליקציות", v -> selectTab(false));
+        mTabFiles = tab("🗂️  קבצים", v -> selectTab(true));
+        tabs.addView(mTabApps, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        tabs.addView(mTabFiles, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.setMargins(dp(16), 0, dp(16), dp(10));
+        root.addView(tabs, tl);
+
+        FrameLayout pages = new FrameLayout(this);
+        root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Apps page: grid of hidden apps, or empty state, + add button.
+        mAppsPage = Ui.vbox(this);
         FrameLayout body = new FrameLayout(this);
         mGrid = new GridView(this);
         mGrid.setNumColumns(4);
@@ -106,12 +122,17 @@ public class HiddenAppsActivity extends Activity {
 
         mEmpty = emptyState();
         body.addView(mEmpty, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        mAppsPage.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         TextView add = Ui.primaryButton(this, "+  הוספת אפליקציות", v -> showPicker());
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
         al.setMargins(dp(16), dp(8), dp(16), dp(16));
-        root.addView(add, al);
+        mAppsPage.addView(add, al);
+        pages.addView(mAppsPage, new FrameLayout.LayoutParams(-1, -1));
+
+        // Files page: the file explorer.
+        mFiles = new FilesPanel(this, mDecoy, this::updateSubtitle);
+        pages.addView(mFiles.view(), new FrameLayout.LayoutParams(-1, -1));
 
         setContentView(root);
         if (BuildFlags.DEBUG && getIntent().getBooleanExtra("preview_settings", false)) {
@@ -121,6 +142,56 @@ public class HiddenAppsActivity extends Activity {
             return;
         }
         reload();
+        boolean files = getSharedPreferences("hidecalc_files_ui", MODE_PRIVATE).getBoolean("tab_files", false);
+        if (BuildFlags.DEBUG && getIntent().hasExtra("tab_files")) files = getIntent().getBooleanExtra("tab_files", false);
+        selectTab(files);
+    }
+
+    private LinearLayout mAppsPage;
+    private FilesPanel mFiles;
+    private TextView mTabApps;
+    private TextView mTabFiles;
+    private boolean mOnFiles;
+
+    private TextView tab(String label, View.OnClickListener l) {
+        TextView t = Ui.text(this, label, 14, Ui.TEXT_2, true);
+        t.setGravity(Gravity.CENTER);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void selectTab(boolean files) {
+        mOnFiles = files;
+        getSharedPreferences("hidecalc_files_ui", MODE_PRIVATE).edit().putBoolean("tab_files", files).apply();
+        mAppsPage.setVisibility(files ? View.GONE : View.VISIBLE);
+        mFiles.view().setVisibility(files ? View.VISIBLE : View.GONE);
+        styleTab(mTabApps, !files);
+        styleTab(mTabFiles, files);
+        if (files) mFiles.refresh();
+        updateSubtitle();
+    }
+
+    private void styleTab(TextView t, boolean on) {
+        t.setTextColor(on ? android.graphics.Color.BLACK : Ui.TEXT_2);
+        t.setBackground(on ? Ui.rounded(Ui.ACCENT, dp(18)) : new ColorDrawable(Color.TRANSPARENT));
+    }
+
+    private void updateSubtitle() {
+        if (mOnFiles) {
+            java.io.File root = VaultFiles.root(this, mDecoy);
+            int n = VaultFiles.count(root) - (new java.io.File(root, VaultFiles.INDEX).exists() ? 1 : 0);
+            mSubtitle.setText(n <= 0 ? "אין קבצים מוסתרים"
+                    : (n == 1 ? "קובץ אחד" : n + " קבצים") + " · " + VaultFiles.human(VaultFiles.size(root)));
+        } else {
+            mSubtitle.setText(mApps.isEmpty() ? "אין אפליקציות מוסתרות"
+                    : mApps.size() == 1 ? "אפליקציה אחת" : mApps.size() + " אפליקציות");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mOnFiles && mFiles.onBack()) return;
+        super.onBackPressed();
     }
 
     @Override
@@ -160,8 +231,7 @@ public class HiddenAppsActivity extends Activity {
         boolean empty = mApps.isEmpty();
         mEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
         mGrid.setVisibility(empty ? View.GONE : View.VISIBLE);
-        mSubtitle.setText(empty ? "הכספת ריקה"
-                : mApps.size() == 1 ? "אפליקציה אחת" : mApps.size() + " אפליקציות");
+        if (mFiles != null) updateSubtitle();
     }
 
     private static void sort(List<App> l) {
