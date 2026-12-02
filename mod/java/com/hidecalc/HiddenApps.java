@@ -260,6 +260,7 @@ public final class HiddenApps {
             if (p == null) return;
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 clearOldDisguise(p);
+                AppLock.start(ctx());
                 if (isNotifBlockEnabled()) enableNotifListener();
                 // This launcher keeps every app on the home-screen pages; activities added by a
                 // launcher update are never placed there, so put the calculator icon there once.

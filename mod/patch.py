@@ -56,6 +56,7 @@ activities = '''
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.android.launcher3.hidecalc.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/hc_file_paths"/>
         </provider>
+        <activity android:name="com.hidecalc.LockActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="com.hidecalc.lock" android:launchMode="singleTask" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name="com.hidecalc.HiddenAppsActivity" android:label="מחשבון" android:exported="false" android:taskAffinity="com.hidecalc.calc" android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden"/>
 '''
 # Front camera for intruder photos (runtime permission, asked from the vault settings).

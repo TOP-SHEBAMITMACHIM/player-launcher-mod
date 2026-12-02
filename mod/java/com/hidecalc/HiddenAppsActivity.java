@@ -447,6 +447,15 @@ public class HiddenAppsActivity extends Activity {
                         }));
                 content.addView(privacy, Ui.cardParams(this));
 
+                content.addView(Ui.sectionTitle(this, "נעילת אפליקציות"));
+                LinearLayout lockCard = Ui.card(this);
+                int nLocked = AppLock.count(this);
+                lockCard.addView(Ui.row(this, "אפליקציות נעולות",
+                        nLocked == 0 ? "קוד בכל פתיחה, או הודעת שגיאה מזויפת"
+                                : nLocked == 1 ? "אפליקציה אחת נעולה" : nLocked + " אפליקציות נעולות",
+                        Ui.TEXT, Ui.chevron(this), v -> showAppLock(build[0])));
+                content.addView(lockCard, Ui.cardParams(this));
+
                 content.addView(Ui.sectionTitle(this, "צילום פורצים"));
                 LinearLayout cam = Ui.card(this);
                 final boolean camOn = HiddenApps.isIntruderCamEnabled() && IntruderCam.hasPermission(this);
@@ -534,6 +543,81 @@ public class HiddenAppsActivity extends Activity {
         sw.setTrackTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x80FF9F0A, 0xFF3A3F48}));
         return sw;
+    }
+
+    // ------------------------------------------------------------------ app lock
+
+    private void showAppLock(final Runnable onChange) {
+        final Dialog[] dlg = new Dialog[1];
+        final List<App> apps = new ArrayList<>(launchableApps().values());
+        sort(apps);
+        LinearLayout page = Ui.vbox(this);
+        page.addView(Ui.header(this, "נעילת אפליקציות", "לחץ על אפליקציה כדי לבחור סוג נעילה", v -> {
+            dlg[0].dismiss();
+            onChange.run();
+        }));
+
+        LinearLayout legend = Ui.card(this);
+        legend.addView(Ui.row(this, "🔒  מסך קוד", "מסך נעילה רגיל שמבקש את הקוד", Ui.TEXT, null, null));
+        Ui.addDivider(this, legend);
+        legend.addView(Ui.row(this, "⚠️  הודעה מזויפת",
+                "נראה כמו הודעת אנדרואיד \"האפליקציה לא תואמת\". לחיצה ארוכה על \"סגירה\" פותחת שדה קוד",
+                Ui.TEXT, null, null));
+        LinearLayout.LayoutParams ll = Ui.cardParams(this);
+        ll.bottomMargin = dp(8);
+        page.addView(legend, ll);
+
+        final ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        final BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int i) { return apps.get(i); }
+            public long getItemId(int i) { return i; }
+            public View getView(int i, View cv, ViewGroup parent) {
+                App a = apps.get(i);
+                LinearLayout row = Ui.hbox(HiddenAppsActivity.this);
+                row.setPadding(dp(20), dp(9), dp(20), dp(9));
+                row.setBackground(Ui.press(new ColorDrawable(Color.TRANSPARENT), 0));
+                row.addView(Ui.icon(HiddenAppsActivity.this, a.icon, 40));
+                TextView tv = Ui.text(HiddenAppsActivity.this, a.label, 16, Ui.TEXT, false);
+                tv.setPadding(dp(14), 0, dp(10), 0);
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+                String mode = AppLock.modeOf(HiddenAppsActivity.this, a.pkg);
+                TextView chip = Ui.text(HiddenAppsActivity.this,
+                        mode == null ? "פתוחה" : AppLock.MODE_FAKE.equals(mode) ? "⚠️ מזויפת" : "🔒 קוד",
+                        13, mode == null ? Ui.TEXT_2 : android.graphics.Color.BLACK, true);
+                chip.setGravity(Gravity.CENTER);
+                chip.setPadding(dp(12), dp(6), dp(12), dp(6));
+                chip.setBackground(Ui.rounded(mode == null ? Ui.SURFACE_2 : Ui.ACCENT, dp(16)));
+                row.addView(chip);
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> {
+            App a = apps.get(i);
+            String cur = AppLock.modeOf(this, a.pkg);
+            String next = cur == null ? AppLock.MODE_PIN : AppLock.MODE_PIN.equals(cur) ? AppLock.MODE_FAKE : null;
+            if (next != null && HiddenApps.getCode(false) == null) {
+                Toast.makeText(this, "קודם צריך להגדיר קוד", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            AppLock.setMode(this, a.pkg, next);
+            adapter.notifyDataSetChanged();
+        });
+        page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        TextView note = Ui.text(this, "הנעילה משתמשת בקוד של הכספת. אחרי פתיחה, האפליקציה נשארת פתוחה עד שעוברים לאפליקציה אחרת או שהמסך נכבה.",
+                12, Ui.TEXT_2, false);
+        note.setPadding(dp(20), dp(6), dp(20), dp(14));
+        page.addView(note);
+
+        dlg[0] = Ui.page(this, page);
+        dlg[0].setOnDismissListener(x -> onChange.run());
+        dlg[0].show();
     }
 
     // ------------------------------------------------------------------ intruder photos
