@@ -364,7 +364,12 @@ final class VaultFiles {
         return m == null ? "*/*" : m;
     }
 
+    /** Size like "32 KB", isolated as left-to-right so it reads correctly inside Hebrew text. */
     static String human(long b) {
+        return "⁦" + humanRaw(b) + "⁩";
+    }
+
+    private static String humanRaw(long b) {
         if (b < 1024) return b + " B";
         double k = b / 1024.0;
         if (k < 1024) return String.format(Locale.US, "%.0f KB", k);

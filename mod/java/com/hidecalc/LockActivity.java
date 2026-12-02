@@ -204,8 +204,11 @@ public class LockActivity extends Activity {
 
     private void buildFake() {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
+        // Show the home wallpaper behind the message instead of the locked app's content,
+        // as if the app failed to open from the home screen.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0x99000000);
+        root.setBackgroundColor(0x66000000);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setOnClickListener(v -> { }); // swallow taps outside the card
 
