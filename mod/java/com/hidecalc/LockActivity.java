@@ -202,49 +202,42 @@ public class LockActivity extends Activity {
 
     // ------------------------------------------------------------------ fake "not compatible" style
 
+    // Colors sampled from this device's real system crash dialog (MTK, Android 13).
+    private static final int FAKE_CARD = 0xFFF2F0F4;
+    private static final int FAKE_TEXT = 0xFF1B1B1F;
+    private static final int FAKE_ACCENT = 0xFF4D5C92;
+
     private void buildFake() {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        // Show the home wallpaper behind the message instead of the locked app's content,
-        // as if the app failed to open from the home screen.
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        // Dim whatever is behind (the home screen), exactly like a real system dialog.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        getWindow().setDimAmount(0.5f);
+
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0x66000000);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setOnClickListener(v -> { }); // swallow taps outside the card
+        root.setOnClickListener(v -> { }); // taps outside the card do nothing (like a modal dialog)
 
         LinearLayout card = Ui.vbox(this);
-        card.setBackground(Ui.rounded(0xFFF3EDF7, dp(28)));
-        card.setPadding(dp(24), dp(24), dp(24), dp(12));
+        card.setBackground(Ui.rounded(FAKE_CARD, dp(2)));
+        card.setElevation(dp(10));
+        card.setPadding(0, dp(26), 0, dp(8));
 
-        ImageView icon = new ImageView(this);
-        icon.setImageDrawable(mIcon);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(36), dp(36));
-        il.gravity = Gravity.CENTER_HORIZONTAL;
-        il.bottomMargin = dp(16);
-        card.addView(icon, il);
-
-        TextView title = Ui.text(this, "‏" + mLabel + " לא תואמת למכשיר הזה", 20, 0xFF1D1B20, false);
+        TextView title = Ui.text(this, "‏האפליקציה " + mLabel + " הפסיקה", 19, FAKE_TEXT, false);
         title.setGravity(Gravity.CENTER);
+        title.setPadding(dp(24), 0, dp(24), dp(20));
         card.addView(title);
-        TextView body = Ui.text(this,
-                "האפליקציה נבנתה לגרסה אחרת של Android ולא יכולה לפעול במכשיר זה. ייתכן שיש לה עדכון.",
-                14, 0xFF49454F, false);
-        body.setPadding(0, dp(14), 0, dp(8));
-        card.addView(body);
 
-        // Hidden code field, revealed by a long press on "Close".
+        // Hidden code field, revealed by a long press on "סגירת האפליקציה".
         final EditText code = new EditText(this);
         code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         code.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        code.setTextColor(0xFF1D1B20);
+        code.setTextColor(FAKE_TEXT);
         code.setTextDirection(View.TEXT_DIRECTION_LTR);
         code.setGravity(Gravity.CENTER);
-        code.setBackground(Ui.rounded(0xFFE7E0EC, dp(12)));
+        code.setBackground(Ui.rounded(0xFFE4E1E9, dp(10)));
         code.setPadding(dp(12), dp(10), dp(12), dp(10));
         code.setVisibility(View.GONE);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
-        cl.topMargin = dp(6);
-        card.addView(code, cl);
         code.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
@@ -255,35 +248,49 @@ public class LockActivity extends Activity {
                     || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_UP);
             if (!go) return false;
             String s = code.getText().toString();
-            if (!s.isEmpty() && !tryCode(s, true)) {
-                // Wrong: quietly behave like the real dialog and close.
-                goHome();
-            }
+            if (!s.isEmpty() && !tryCode(s, true)) goHome(); // wrong: behave like the real dialog
             return true;
         });
 
-        LinearLayout buttons = Ui.hbox(this);
-        buttons.setGravity(Gravity.START);
-        TextView close = Ui.text(this, "סגירה", 15, 0xFF65558F, true);
-        close.setPadding(dp(16), dp(12), dp(16), dp(12));
-        close.setBackground(Ui.press(new ColorDrawable(Color.TRANSPARENT), dp(20)));
-        close.setOnClickListener(v -> goHome());
-        close.setOnLongClickListener(v -> {
+        card.addView(fakeButton("פרטי אפליקציה", R("hc_ic_info"), v -> goHome(), null));
+        card.addView(fakeButton("סגירת האפליקציה", R("hc_ic_close"), v -> goHome(), v -> {
             code.setVisibility(View.VISIBLE);
             code.requestFocus();
             InputMethodManager imm = getSystemService(InputMethodManager.class);
             if (imm != null) imm.showSoftInput(code, InputMethodManager.SHOW_IMPLICIT);
             return true;
-        });
-        buttons.addView(close);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
-        bl.topMargin = dp(8);
-        card.addView(buttons, bl);
+        }));
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
-        lp.setMargins(dp(28), 0, dp(28), 0);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.setMargins(dp(16), dp(4), dp(16), dp(8));
+        card.addView(code, cl);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(300), -2, Gravity.CENTER);
         root.addView(card, lp);
         setContentView(root);
+    }
+
+    /** A full-width row that looks like one of the system dialog's action buttons. */
+    private View fakeButton(String label, int iconRes, View.OnClickListener tap, View.OnLongClickListener hold) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        row.setMinimumHeight(dp(48));
+        row.setBackground(Ui.press(new ColorDrawable(Color.TRANSPARENT), 0));
+        ImageView iv = new ImageView(this);
+        if (iconRes != 0) iv.setImageResource(iconRes);
+        row.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView t = Ui.text(this, label, 16, FAKE_TEXT, false);
+        t.setPadding(dp(14), 0, 0, 0);
+        row.addView(t);
+        row.setOnClickListener(tap);
+        if (hold != null) row.setOnLongClickListener(hold);
+        return row;
+    }
+
+    private int R(String name) {
+        return getResources().getIdentifier(name, "drawable", getPackageName());
     }
 
     // ------------------------------------------------------------------ helpers
